@@ -1,14 +1,21 @@
 # Stage 1: Build
-FROM maven:3.9-eclipse-temurin-17 AS builder
+FROM eclipse-temurin:21-jdk AS builder
 
 WORKDIR /app
-COPY pom.xml .
-COPY src ./src
 
-RUN mvn clean package -DskipTests
+# Copy only pom.xml first to leverage Docker layer caching for dependencies
+COPY pom.xml .
+COPY mvnw .
+COPY .mvn .mvn
+
+RUN ./mvnw dependency:go-offline -B
+
+# Now copy the source and build
+COPY src ./src
+RUN ./mvnw clean package -DskipTests -B
 
 # Stage 2: Run
-FROM openjdk:17-jdk-slim
+FROM eclipse-temurin:21-jre
 
 WORKDIR /app
 
@@ -16,4 +23,4 @@ COPY --from=builder /app/target/*.jar app.jar
 
 EXPOSE 8080
 
-ENTRYPOINT ["java","-jar","app.jar"]
+ENTRYPOINT ["java", "-jar", "app.jar"]
